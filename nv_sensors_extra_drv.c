@@ -28,7 +28,9 @@
  *
  * The GPU hotspot and GPU core sensors sit at the same offsets for all
  * supported chips. The VRAM sensor lives at 0x0000E2A8 on every chip
- * except the GA104-based RTX 3070 cards, which use 0x0000EE50.
+ * except the GA104-based desktop RTX 3070 cards (0x0000EE50) and chips
+ * that do not expose memory junction telemetry (vram_offset = 0, where
+ * only temp1 and temp2 are exported).
  */
 static const struct nv_sensors_extra_entry nv_sensors_extra_dev_table[] = {
 	{ 0x2684, 0x0000E2A8, 0x0002046C, 0x00020460, "RTX 4090", "GDDR6X", "AD102" },
@@ -49,6 +51,7 @@ static const struct nv_sensors_extra_entry nv_sensors_extra_dev_table[] = {
 	{ 0x2216, 0x0000E2A8, 0x0002046C, 0x00020460, "RTX 3080 LHR", "GDDR6X", "GA102" },
 	{ 0x2484, 0x0000EE50, 0x0002046C, 0x00020460, "RTX 3070", "GDDR6", "GA104" },
 	{ 0x2488, 0x0000EE50, 0x0002046C, 0x00020460, "RTX 3070 LHR", "GDDR6", "GA104" },
+	{ 0x24dd, 0x00000000, 0x0002046C, 0x00020460, "RTX 3070 Laptop", "GDDR6", "GA104" },
 	{ 0x2531, 0x0000E2A8, 0x0002046C, 0x00020460, "RTX A2000", "GDDR6", "GA106" },
 	{ 0x2571, 0x0000E2A8, 0x0002046C, 0x00020460, "RTX A2000", "GDDR6", "GA106" },
 	{ 0x24b0, 0x0000E2A8, 0x0002046C, 0x00020460, "RTX A4000", "GDDR6", "GA104" },
@@ -154,13 +157,20 @@ static umode_t nv_sensors_extra_hwmon_visible(const void *drvdata,
 					  enum hwmon_sensor_types type,
 					  u32 attr, int channel)
 {
+	const struct nv_sensors_extra_priv *priv = drvdata;
+
 	/*
 	 * attr is the plain attribute enum value (not a BIT mask) and
 	 * channel is a 0-based index; sysfs names are channel + 1.
 	 */
-	if (type == hwmon_temp &&
-	    (attr == hwmon_temp_input || attr == hwmon_temp_label) &&
-	    channel >= 0 && channel <= 2)
+	if (type != hwmon_temp ||
+	    (attr != hwmon_temp_input && attr != hwmon_temp_label))
+		return 0;
+
+	if (channel == 0 || channel == 1)
+		return 0444;
+
+	if (channel == 2 && priv->entry->vram_offset)
 		return 0444;
 
 	return 0;
@@ -187,6 +197,8 @@ static int nv_sensors_extra_hwmon_read(struct device *dev,
 		temp = nv_sensors_extra_hotspot_temp(raw);
 		break;
 	case 2:
+		if (!priv->entry->vram_offset)
+			return -EOPNOTSUPP;
 		raw = readl(priv->base + priv->entry->vram_offset);
 		temp = nv_sensors_extra_vram_temp(raw);
 		break;
@@ -219,6 +231,8 @@ static int nv_sensors_extra_hwmon_read_string(struct device *dev,
 		*str = priv->label2;
 		break;
 	case 2:
+		if (!priv->entry->vram_offset)
+			return -EOPNOTSUPP;
 		*str = priv->label3;
 		break;
 	default:
@@ -290,8 +304,9 @@ static int nv_sensors_extra_add_gpu(struct pci_dev *pdev,
 		 "%s GPU core temperature", entry->name);
 	snprintf(priv->label2, sizeof(priv->label2),
 		 "%s GPU hotspot temperature", entry->name);
-	snprintf(priv->label3, sizeof(priv->label3),
-		 "%s memory junction temperature", entry->name);
+	if (entry->vram_offset)
+		snprintf(priv->label3, sizeof(priv->label3),
+			 "%s memory junction temperature", entry->name);
 
 	hwdev = hwmon_device_register_with_info(&pdev->dev,
 						NV_SENSORS_EXTRA_HWMON_NAME, priv,
@@ -304,11 +319,18 @@ static int nv_sensors_extra_add_gpu(struct pci_dev *pdev,
 	priv->hwdev = hwdev;
 	nv_sensors_extra_num_privs++;
 
-	pr_info("%s: %s (%s, %s) registered: "
-		"temp1 = GPU core temperature, "
-		"temp2 = GPU hotspot temperature, "
-		"temp3 = memory junction temperature\n",
-		pci_name(pdev), entry->name, entry->arch, entry->vram);
+	if (entry->vram_offset)
+		pr_info("%s: %s (%s, %s) registered: "
+			"temp1 = GPU core temperature, "
+			"temp2 = GPU hotspot temperature, "
+			"temp3 = memory junction temperature\n",
+			pci_name(pdev), entry->name, entry->arch, entry->vram);
+	else
+		pr_info("%s: %s (%s, %s) registered: "
+			"temp1 = GPU core temperature, "
+			"temp2 = GPU hotspot temperature "
+			"(no VRAM junction sensor)\n",
+			pci_name(pdev), entry->name, entry->arch, entry->vram);
 
 	return 0;
 

@@ -16,7 +16,7 @@
 
 struct nv_sensors_extra_entry {
 	u16 device_id;
-	u32 vram_offset;
+	u32 vram_offset;	/* 0 if memory junction sensor is unavailable */
 	u32 hotspot_offset;
 	u32 core_offset;
 	const char *name;

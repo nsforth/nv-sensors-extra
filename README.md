@@ -51,7 +51,8 @@ upstream `master` is intentionally not ported.
   - `temp2` — GPU hotspot temperature, 1/256 °C resolution
   - `temp3` — memory junction (GDDR6 memory) temperature, 1/32 °C
     resolution (in practice the firmware quantizes the value to whole
-    even degrees)
+    even degrees); omitted on cards that do not expose a memory junction
+    sensor in BAR0
 - The `temp*_label` files carry the GPU name and the sensor name, e.g.
   `RTX 3090 GPU core temperature`,
   `RTX 3090 GPU hotspot temperature` and
@@ -170,8 +171,8 @@ RTX 4090, RTX 4090 D, RTX 4080 Super, RTX 4080, RTX 4070 Ti Super,
 RTX 4070 Ti, RTX 4070 Super, RTX 4070, RTX 4070 Max-Q / Mobile,
 RTX 4060 Max-Q / Mobile, RTX 4060 Laptop, RTX 3090 Ti, RTX 3090,
 RTX 3080 Ti, RTX 3080, RTX 3080 LHR, RTX 3070, RTX 3070 LHR,
-RTX A2000 (2x), RTX A4000, RTX A4500, RTX A5000, RTX 6000 Ada Generation,
-L4, L40S, A10
+RTX 3070 Laptop, RTX A2000 (2x), RTX A4000, RTX A4500, RTX A5000,
+RTX 6000 Ada Generation, L4, L40S, A10
 
 The table can be extended in `nv_sensors_extra_drv.c`
 (`nv_sensors_extra_dev_table`) for any Ada/Ampere card whose VRAM/hotspot/
